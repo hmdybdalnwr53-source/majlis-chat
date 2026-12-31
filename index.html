@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مجلس | دردشة مباشرة</title>
+<meta name="description" content="غرف دردشة عربية مباشرة للدراسة والتقنية والرياضة.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap">
+<style>
+:root{--bg:#f3f4fb;--card:#fff;--fg:#181a2e;--ac:#3f46c8;--me:#dfe1fb}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111222;--card:#1c1e36;--fg:#eceefc;--ac:#8b92ff;--me:#2e3270}}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;max-width:46rem;margin-inline:auto;background:var(--bg);color:var(--fg);font:16px/1.6 Tajawal,system-ui,sans-serif}
+header,nav,form{display:flex;gap:.5rem;padding:.6rem;background:var(--card);align-items:center}
+h1{flex:1;margin:0;font-size:1.4rem}nav{overflow-x:auto}
+input,button{font:inherit;border:1px solid var(--ac);border-radius:.8rem;padding:.45rem .8rem;background:var(--bg);color:var(--fg);min-width:0}
+button{cursor:pointer}
+button[aria-pressed=true],#send{background:var(--ac);color:var(--card)}
+#name{width:9rem}#text{flex:1}
+main{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:.5rem;padding:.75rem}
+.m{align-self:flex-start;max-width:85%;background:var(--card);padding:.4rem .8rem;border-radius:1rem;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.me{align-self:flex-end;background:var(--me)}.m small{display:block;opacity:.7}
+#status{margin:0;text-align:center;font-size:.9rem}
+</style></head><body>
+<header><h1>مجلس</h1><span id="online"></span><input id="name" maxlength="30" placeholder="اسمك" aria-label="اسمك"></header>
+<nav id="rooms" aria-label="الغرف"></nav>
+<main id="list" aria-live="polite"></main>
+<p id="status" role="status"></p>
+<form id="f"><input id="text" maxlength="1000" placeholder="اكتب رسالة…" aria-label="الرسالة" autocomplete="off"><button id="send">إرسال</button></form>
+<script>
+const $=id=>document.getElementById(id), ROOMS=['عام','دراسة','تقنية','رياضة'];
+let room=ROOMS[0], es;
+try{$('name').value=localStorage.getItem('name')||''}catch{}
+$('name').oninput=()=>{try{localStorage.setItem('name',$('name').value)}catch{}};
+function add(m){
+  const el=document.createElement('div'), who=document.createElement('small');
+  el.className='m'+(m.name===$('name').value.trim()?' me':'');
+  who.textContent=m.name+' · '+new Date(m.t).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'});
+  el.append(who,m.text); $('list').append(el); $('list').scrollTop=$('list').scrollHeight;
+}
+function join(r){
+  room=r; es&&es.close(); $('list').replaceChildren();
+  [...$('rooms').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===r));
+  es=new EventSource('/events?room='+encodeURIComponent(r));
+  es.addEventListener('history',e=>{$('list').replaceChildren();JSON.parse(e.data).forEach(add);$('status').textContent=''});
+  es.addEventListener('message',e=>add(JSON.parse(e.data)));
+  es.addEventListener('online',e=>$('online').textContent='متصلون: '+e.data);
+  es.onerror=()=>$('status').textContent='انقطع الاتصال، تجري إعادة المحاولة…';
+}
+ROOMS.forEach(r=>{const b=document.createElement('button');b.textContent=r;b.onclick=()=>join(r);$('rooms').append(b)});
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  const name=$('name').value.trim(), text=$('text').value.trim();
+  if(!name){$('name').focus();$('status').textContent='اكتب اسمك أولاً';return}
+  if(!text)return;
+  try{
+    const res=await fetch('/send',{method:'POST',body:JSON.stringify({room,name,text})});
+    if(res.ok){$('text').value='';$('status').textContent=''}else $('status').textContent=await res.text();
+  }catch{$('status').textContent='لم تُرسل الرسالة. تحقق من الإنترنت.'}
+};
+join(room);
+</script></body></html>
